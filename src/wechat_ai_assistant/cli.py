@@ -1,0 +1,156 @@
+"""命令行入口：支持文件输入、交互式多行输入与丰富参数控制。"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+from typing import List, Optional
+
+from . import __version__
+from .config import AppConfig
+from .llm import STYLE_PROMPTS
+from .pipeline import PipelineOptions, run_pipeline
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """构建命令行参数解析器。"""
+    parser = argparse.ArgumentParser(
+        prog="wechat-ai",
+        description="公众号文章实时配图与去 AI 味润色助手（支持 OpenAI 兼容模型与 Unsplash 高清配图）",
+    )
+    parser.add_argument(
+        "-i",
+        "--input",
+        type=Path,
+        help="输入文章文件路径（支持 .md / .txt）；不填则进入交互式多行粘贴模式",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="输出目录（默认读取 .env 中的 OUTPUT_DIR 或 ./output）",
+    )
+    parser.add_argument(
+        "-s",
+        "--style",
+        choices=sorted(STYLE_PROMPTS.keys()),
+        default="warm",
+        help="润色风格：warm(温暖口语) / sharp(犀利观点) / story(故事叙述) / tech(科技解读)，默认 warm",
+    )
+    parser.add_argument(
+        "-n",
+        "--images",
+        type=int,
+        default=3,
+        help="配图数量（1-8，默认 3）",
+    )
+    parser.add_argument(
+        "--orientation",
+        choices=["landscape", "portrait", "squarish"],
+        default="landscape",
+        help="Unsplash 图片构图方向，默认 landscape（横图，适合公众号）",
+    )
+    parser.add_argument(
+        "-m",
+        "--model",
+        type=str,
+        help="临时覆盖 .env 中的模型名称（如 deepseek-chat / qwen-plus / gpt-4o-mini）",
+    )
+    parser.add_argument(
+        "--no-images",
+        action="store_true",
+        help="仅润色文章，跳过配图提取与下载",
+    )
+    parser.add_argument(
+        "--no-polish",
+        action="store_true",
+        help="仅提取关键词并配图，不对正文进行润色",
+    )
+    parser.add_argument(
+        "--no-metadata",
+        action="store_true",
+        help="跳过备选标题与摘要生成",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="本地演示模式：不调用外部 API，直接生成示例输出产物",
+    )
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    return parser
+
+
+def _read_interactive_article() -> str:
+    """支持多行粘贴文章，避免单个回车误提交。"""
+    print("请粘贴公众号文章内容（支持多行；输入单独一行 END 或按 Ctrl+D 结束）：")
+    lines: List[str] = []
+    try:
+        while True:
+            line = input()
+            if line.strip().upper() == "END":
+                break
+            lines.append(line)
+    except EOFError:
+        pass
+    return "\n".join(lines).strip()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """CLI 主函数。"""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.input is not None:
+        if not args.input.exists():
+            print(f"❌ 找不到输入文件：{args.input}", file=sys.stderr)
+            return 1
+        article_text = args.input.read_text(encoding="utf-8")
+    elif not sys.stdin.isatty():
+        article_text = sys.stdin.read()
+    else:
+        article_text = _read_interactive_article()
+
+    if not article_text.strip():
+        print("❌ 文章内容不能为空。", file=sys.stderr)
+        return 1
+
+    config = AppConfig.from_env(
+        output_dir_override=args.output,
+        model_override=args.model,
+    )
+    options = PipelineOptions(
+        style=args.style,
+        image_count=args.images,
+        orientation=args.orientation,
+        enable_polish=not args.no_polish,
+        enable_images=not args.no_images,
+        enable_metadata=not args.no_metadata,
+        dry_run=args.dry_run,
+    )
+
+    print(f"🚀 开始处理文章（模型：{config.openai_model}，风格：{options.style}）...")
+    try:
+        result = run_pipeline(article_text=article_text, config=config, options=options)
+    except Exception as exc:
+        print(f"❌ 处理失败：{exc}", file=sys.stderr)
+        return 1
+
+    for warning in result.warnings:
+        print(f"⚠️  {warning}")
+
+    print("\n✅ 处理完成！输出文件：")
+    print(f"   - 排版成稿：{result.markdown_path}")
+    print(f"   - 运行报告：{result.report_path}")
+    if result.images:
+        print(f"   - 已下载配图：{len(result.images)} 张（位于 {result.output_dir / 'images'}）")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

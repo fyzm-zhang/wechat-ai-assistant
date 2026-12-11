@@ -1,0 +1,26 @@
+# 环境变量与密钥
+.env
+.env.local
+.env.*.local
+
+# 运行输出目录
+output/
+
+# Python 缓存与打包产物
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

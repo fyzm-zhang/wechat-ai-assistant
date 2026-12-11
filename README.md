@@ -1,47 +1,122 @@
-# 🚀 WeChat-AI-Assistant：公众号文章AI助手
-> 解决AI配图“假”、AI文章“冷”的痛点，让公众号创作更高效！
+# 🚀 WeChat AI Assistant — 公众号文章实时配图与去 AI 味润色助手
 
-## ✨ 核心功能
-- 📸 **实时配图**：自动提取文章关键词，从Unsplash抓取高清真实摄影图（告别AI生成图的单调感）
-- ✍️ **人情味润色**：将AI写的文章改写成口语化、有温度的内容，目标AI检测率<10%
-- 📁 **自动输出**：图片和润色后的文章自动保存到`output`文件夹，直接可用
+> 解决 AI 写作“塑料味重”、AI 配图“一眼假”两大痛点：一键完成 **去 AI 味风格润色 + 备选标题/摘要生成 + Unsplash 高清实拍配图与摄影师署名整理**。
 
-## 🛠️ 准备工作（3分钟搞定）
-### 1. 安装Python
-确保电脑安装了Python 3.8+，下载地址：https://www.python.org/downloads/
+![Python](https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square)
+![OpenAI Compatible](https://img.shields.io/badge/LLM-OpenAI%20%2F%20DeepSeek%20%2F%20Qwen%20%2F%20Ollama-purple?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
-### 2. 获取API密钥（必做）
-| 密钥类型         | 获取地址                                                                 | 用途                     |
-|------------------|--------------------------------------------------------------------------|--------------------------|
-| OpenAI API Key   | https://platform.openai.com/api-keys                                     | 关键词提取+文章润色      |
-| Unsplash Access Key | https://unsplash.com/developers -> 注册账号 -> 创建App -> 复制Client ID | 下载高清配图             |
+---
 
-### 3. 配置密钥
-1. 复制项目中的 `.env.example` 文件，重命名为 `.env`
-2. 打开 `.env`，将获取到的密钥填入对应位置（不要删引号）
+## ✨ 核心特性
 
-## 🚀 快速开始（小白也会）
-### 第一步：下载项目
-点击GitHub页面右上角的 **Code** -> **Download ZIP**，解压到电脑任意文件夹
+- **✍️ 4 种公众号润色风格**：内置 `warm`（温暖口语）、`sharp`（犀利观点）、`story`（故事叙述）、`tech`（科技解读），主动去除常见 AI 模板套话，适配微信手机端短段落阅读节奏。
+- **🏷️ 标题与摘要助手**：自动生成 3 个不同切入角度的备选标题（悬念 / 痛点 / 干货）与 50 字以内公众号摘要。
+- **📸 Unsplash 真实摄影配图**：由模型提取具有画面感的英文摄影场景词，自动下载高清横图、去重、并按 Unsplash 协议整理摄影师署名与建议插入位置。
+- **🔌 兼容主流国内外大模型**：不绑定单一模型，配置 `OPENAI_BASE_URL` 即可无缝切换 **OpenAI / DeepSeek / 通义千问 / Kimi / 智谱 GLM / 本地 Ollama**。
+- **📦 开箱即用的排版产物**：自动输出可直接复制进公众号编辑器的 `article_polished.md`、结构化 `report.json` 与高清图文件夹（并兼容旧版 `润色后文章.txt`）。
 
-### 第二步：安装依赖
-1. 打开电脑的“命令提示符”（Windows）或“终端”（Mac）
-2. 进入项目文件夹（例如：`cd 你解压的文件夹路径/wechat-ai-assistant`）
-3. 运行命令：`pip install -r requirements.txt`（等待安装完成）
+---
 
-### 第三步：运行项目
-1. 在命令行中运行：`python main.py`
-2. 按照提示粘贴你的公众号文章内容，按回车
-3. 等待处理完成，结果会保存在 `output` 文件夹中
+## 📁 项目结构
 
-## 📁 输出结果说明
-- `output/images/`：存放自动下载的配图（按关键词命名）
-- `output/润色后文章.txt`：人情味润色后的文章，可直接复制到公众号编辑器
+```text
+wechat-ai-assistant/
+├── main.py                        # 兼容入口（支持直接 python main.py）
+├── pyproject.toml                 # 项目元信息与 wechat-ai 命令配置
+├── requirements.txt               # Python 依赖
+├── .env.example                   # 环境变量配置模板
+├── examples/
+│   └── sample_article.md          # 示例文章，方便快速试跑
+├── src/wechat_ai_assistant/
+│   ├── config.py                  # 配置加载与校验
+│   ├── llm.py                     # OpenAI 兼容模型封装（润色/标题/视觉词提取）
+│   ├── images.py                  # Unsplash 搜索下载与署名整理
+│   ├── pipeline.py                # 端到端编排与 Markdown/JSON 产物导出
+│   └── cli.py                     # 命令行参数解析与多行交互输入
+└── tests/
+    └── test_pipeline.py           # 单元测试（无需 API Key 即可运行）
+```
 
-## ❗ 注意事项
-1. 不要将 `.env` 文件上传到GitHub（已在 `.gitignore` 中排除，放心使用）
-2. 免费版OpenAI API有调用限额，建议用gpt-3.5-turbo模型（成本低）
-3. Unsplash API每小时免费请求限额为50次，足够日常使用
+---
 
-## 📞 问题反馈
-如果遇到报错，可在GitHub Issues中留言，我会尽快回复！
+## 🛠️ 快速开始
+
+### 1. 克隆项目并安装依赖
+
+```bash
+git clone https://github.com/fyzm-zhang/wechat-ai-assistant.git
+cd wechat-ai-assistant
+pip install -r requirements.txt
+```
+
+> 可选：如果想在任意目录直接使用 `wechat-ai` 命令，可执行 `pip install -e .`
+
+### 2. 配置环境变量
+
+复制 `.env.example` 为 `.env`，并填入你的 API Key：
+
+```bash
+cp .env.example .env
+```
+
+常见大模型配置参考（填写到 `.env` 中）：
+
+| 服务商 | `OPENAI_BASE_URL` | `OPENAI_MODEL` 示例 |
+| :--- | :--- | :--- |
+| **OpenAI 官方** | 留空 | `gpt-4o-mini` |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| **通义千问 (DashScope)** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| **Kimi (Moonshot)** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
+| **本地 Ollama** | `http://localhost:11434/v1` | `qwen2.5:7b` |
+
+配图密钥 `UNSPLASH_ACCESS_KEY` 可在 [Unsplash Developers](https://unsplash.com/developers) 免费申请；如果暂不配置，程序也会保留配图关键词建议并正常完成文章润色。
+
+### 3. 运行示例
+
+```bash
+# 1）无 API Key 先体验完整输出结构（Dry-Run 预览模式）
+python main.py -i examples/sample_article.md --dry-run
+
+# 2）处理本地文章（默认温暖口语风格 + 3 张横图）
+python main.py -i examples/sample_article.md
+
+# 3）指定犀利观点风格、下载 4 张配图、输出到指定目录
+python main.py -i examples/sample_article.md -s sharp -n 4 -o ./output/issue01
+
+# 4）仅润色正文，跳过配图
+python main.py -i examples/sample_article.md --no-images
+
+# 5）交互式多行粘贴文章（输入 END 或 Ctrl+D 结束）
+python main.py
+```
+
+---
+
+## 📤 输出产物说明
+
+运行完成后，输出目录（默认 `./output/`）包含：
+
+```text
+output/
+├── article_polished.md   # 含推荐标题、摘要、润色正文、配图预览与摄影师署名
+├── 润色后文章.txt          # 纯文本润色正文（兼容旧版脚本）
+├── report.json           # 结构化运行报告（模型、关键词、图片路径、告警信息）
+└── images/
+    ├── 01_minimalist_desk_coffee.jpg
+    └── ...
+```
+
+---
+
+## 🧪 运行测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+---
+
+## 📄 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。使用 Unsplash 下载的摄影图片时，请遵守 [Unsplash License](https://unsplash.com/license) 并保留摄影师署名信息。

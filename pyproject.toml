@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wechat-ai-assistant"
+version = "0.2.0"
+description = "公众号文章实时配图与去 AI 味润色助手（支持 OpenAI 兼容模型与 Unsplash 高清配图）"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [{ name = "Zhang Yongqi", email = "fyzm-zhang@users.noreply.github.com" }]
+dependencies = [
+    "openai>=1.40.0",
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.scripts]
+wechat-ai = "wechat_ai_assistant.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
