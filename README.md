@@ -11,10 +11,11 @@
 ## ✨ 核心特性
 
 - **✍️ 4 种公众号润色风格**：内置 `warm`（温暖口语）、`sharp`（犀利观点）、`story`（故事叙述）、`tech`（科技解读），主动去除常见 AI 模板套话，适配微信手机端短段落阅读节奏。
+- **🎨 微信公众号一键排版 HTML 导出（v0.3 新增）**：内置 4 套精排主题——`emerald`（极简青）、`business`（商务蓝）、`warm`（温暖橙）、`tech`（科技深灰），自动生成带内联样式的 `article_wechat.html`，按建议位置智能嵌入高清配图与摄影师署名，浏览器打开后点「一键复制公众号排版」即可直接粘贴进微信后台。
 - **🏷️ 标题与摘要助手**：自动生成 3 个不同切入角度的备选标题（悬念 / 痛点 / 干货）与 50 字以内公众号摘要。
 - **📸 Unsplash 真实摄影配图**：由模型提取具有画面感的英文摄影场景词，自动下载高清横图、去重、并按 Unsplash 协议整理摄影师署名与建议插入位置。
 - **🔌 兼容主流国内外大模型**：不绑定单一模型，配置 `OPENAI_BASE_URL` 即可无缝切换 **OpenAI / DeepSeek / 通义千问 / Kimi / 智谱 GLM / 本地 Ollama**。
-- **📦 开箱即用的排版产物**：自动输出可直接复制进公众号编辑器的 `article_polished.md`、结构化 `report.json` 与高清图文件夹（并兼容旧版 `润色后文章.txt`）。
+- **📦 开箱即用的排版产物**：自动输出一键复制排版页 `article_wechat.html`、结构化 `article_polished.md`、`report.json` 与高清图文件夹（并兼容旧版 `润色后文章.txt`）。
 
 ---
 
@@ -32,10 +33,12 @@ wechat-ai-assistant/
 │   ├── config.py                  # 配置加载与校验
 │   ├── llm.py                     # OpenAI 兼容模型封装（润色/标题/视觉词提取）
 │   ├── images.py                  # Unsplash 搜索下载与署名整理
-│   ├── pipeline.py                # 端到端编排与 Markdown/JSON 产物导出
+│   ├── wechat_html.py             # 微信公众号多主题内联样式 HTML 排版渲染
+│   ├── pipeline.py                # 端到端编排与 Markdown/HTML/JSON 产物导出
 │   └── cli.py                     # 命令行参数解析与多行交互输入
 └── tests/
-    └── test_pipeline.py           # 单元测试（无需 API Key 即可运行）
+    ├── test_pipeline.py           # 流水线与图库单元测试
+    └── test_wechat_html.py        # 微信排版渲染与插图单元测试
 ```
 
 ---
@@ -81,13 +84,16 @@ python main.py -i examples/sample_article.md --dry-run
 # 2）处理本地文章（默认温暖口语风格 + 3 张横图）
 python main.py -i examples/sample_article.md
 
-# 3）指定犀利观点风格、下载 4 张配图、输出到指定目录
-python main.py -i examples/sample_article.md -s sharp -n 4 -o ./output/issue01
+# 3）指定犀利观点风格 + 商务蓝微信排版主题 + 下载 4 张配图
+python main.py -i examples/sample_article.md -s sharp -t business -n 4 -o ./output/issue01
 
-# 4）仅润色正文，跳过配图
+# 4）科技解读风格 + 科技深灰排版主题
+python main.py -i examples/sample_article.md -s tech -t tech
+
+# 5）仅润色正文，跳过配图（如需跳过 HTML 排版可加 --no-html）
 python main.py -i examples/sample_article.md --no-images
 
-# 5）交互式多行粘贴文章（输入 END 或 Ctrl+D 结束）
+# 6）交互式多行粘贴文章（输入 END 或 Ctrl+D 结束）
 python main.py
 ```
 
@@ -99,9 +105,10 @@ python main.py
 
 ```text
 output/
+├── article_wechat.html   # 微信公众号一键排版预览页（内联样式，浏览器打开一键复制粘贴进微信后台）
 ├── article_polished.md   # 含推荐标题、摘要、润色正文、配图预览与摄影师署名
 ├── 润色后文章.txt          # 纯文本润色正文（兼容旧版脚本）
-├── report.json           # 结构化运行报告（模型、关键词、图片路径、告警信息）
+├── report.json           # 结构化运行报告（模型、主题、关键词、图片路径、告警信息）
 └── images/
     ├── 01_minimalist_desk_coffee.jpg
     └── ...

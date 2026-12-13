@@ -11,6 +11,7 @@ from typing import List, Optional
 from .config import AppConfig
 from .images import DownloadedImage, UnsplashClient
 from .llm import ArticleMetadata, ImageSuggestion, LLMService
+from .wechat_html import DEFAULT_THEME, render_wechat_html_page
 
 
 @dataclass
@@ -20,9 +21,11 @@ class PipelineOptions:
     style: str = "warm"
     image_count: int = 3
     orientation: str = "landscape"
+    wechat_theme: str = DEFAULT_THEME
     enable_polish: bool = True
     enable_images: bool = True
     enable_metadata: bool = True
+    enable_wechat_html: bool = True
     dry_run: bool = False
 
 
@@ -34,6 +37,7 @@ class PipelineResult:
     markdown_path: Path
     report_path: Path
     polished_article: str
+    html_path: Optional[Path] = None
     metadata: ArticleMetadata = field(default_factory=lambda: ArticleMetadata(titles=[], summary=""))
     suggestions: List[ImageSuggestion] = field(default_factory=list)
     images: List[DownloadedImage] = field(default_factory=list)
@@ -130,10 +134,28 @@ def run_pipeline(
     legacy_txt_path = run_dir / "润色后文章.txt"
     legacy_txt_path.write_text(polished_article, encoding="utf-8")
 
+    html_path: Optional[Path] = None
+    if options.enable_wechat_html:
+        html_path = run_dir / "article_wechat.html"
+        html_content = render_wechat_html_page(
+            markdown_text=polished_article,
+            metadata=metadata,
+            suggestions=suggestions,
+            images=downloaded_images,
+            output_dir=run_dir,
+            theme_name=options.wechat_theme,
+        )
+        html_path.write_text(html_content, encoding="utf-8")
+
     report_payload = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "model": config.openai_model,
         "options": asdict(options),
+        "outputs": {
+            "markdown": str(markdown_path),
+            "wechat_html": str(html_path) if html_path else None,
+            "legacy_txt": str(legacy_txt_path),
+        },
         "metadata": asdict(metadata),
         "suggestions": [asdict(s) for s in suggestions],
         "images": [
@@ -155,6 +177,7 @@ def run_pipeline(
         markdown_path=markdown_path,
         report_path=report_path,
         polished_article=polished_article,
+        html_path=html_path,
         metadata=metadata,
         suggestions=suggestions,
         images=downloaded_images,

@@ -11,6 +11,7 @@ from . import __version__
 from .config import AppConfig
 from .llm import STYLE_PROMPTS
 from .pipeline import PipelineOptions, run_pipeline
+from .wechat_html import DEFAULT_THEME, WECHAT_THEMES
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -52,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Unsplash 图片构图方向，默认 landscape（横图，适合公众号）",
     )
     parser.add_argument(
+        "-t",
+        "--theme",
+        choices=sorted(WECHAT_THEMES.keys()),
+        default=DEFAULT_THEME,
+        help="公众号 HTML 排版主题：emerald(极简青) / business(商务蓝) / warm(温暖橙) / tech(科技深灰)，默认 emerald",
+    )
+    parser.add_argument(
         "-m",
         "--model",
         type=str,
@@ -71,6 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-metadata",
         action="store_true",
         help="跳过备选标题与摘要生成",
+    )
+    parser.add_argument(
+        "--no-html",
+        action="store_true",
+        help="跳过生成微信公众号一键排版 HTML 页面",
     )
     parser.add_argument(
         "--dry-run",
@@ -128,13 +141,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         style=args.style,
         image_count=args.images,
         orientation=args.orientation,
+        wechat_theme=args.theme,
         enable_polish=not args.no_polish,
         enable_images=not args.no_images,
         enable_metadata=not args.no_metadata,
+        enable_wechat_html=not args.no_html,
         dry_run=args.dry_run,
     )
 
-    print(f"🚀 开始处理文章（模型：{config.openai_model}，风格：{options.style}）...")
+    print(
+        f"🚀 开始处理文章（模型：{config.openai_model}，风格：{options.style}，排版主题：{options.wechat_theme}）..."
+    )
     try:
         result = run_pipeline(article_text=article_text, config=config, options=options)
     except Exception as exc:
@@ -145,7 +162,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"⚠️  {warning}")
 
     print("\n✅ 处理完成！输出文件：")
-    print(f"   - 排版成稿：{result.markdown_path}")
+    print(f"   - Markdown 成稿：{result.markdown_path}")
+    if result.html_path:
+        print(f"   - 公众号排版页：{result.html_path}（浏览器打开可一键复制进微信后台）")
     print(f"   - 运行报告：{result.report_path}")
     if result.images:
         print(f"   - 已下载配图：{len(result.images)} 张（位于 {result.output_dir / 'images'}）")
