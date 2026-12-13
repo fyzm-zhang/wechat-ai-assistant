@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import List, Optional
 
+from .ai_detector import AuditComparison, compare_articles
 from .config import AppConfig
 from .images import DownloadedImage, UnsplashClient
 from .llm import ArticleMetadata, ImageSuggestion, LLMService
@@ -26,6 +27,7 @@ class PipelineOptions:
     enable_images: bool = True
     enable_metadata: bool = True
     enable_wechat_html: bool = True
+    enable_audit: bool = True
     dry_run: bool = False
 
 
@@ -38,6 +40,7 @@ class PipelineResult:
     report_path: Path
     polished_article: str
     html_path: Optional[Path] = None
+    audit: Optional[AuditComparison] = None
     metadata: ArticleMetadata = field(default_factory=lambda: ArticleMetadata(titles=[], summary=""))
     suggestions: List[ImageSuggestion] = field(default_factory=list)
     images: List[DownloadedImage] = field(default_factory=list)
@@ -118,6 +121,10 @@ def run_pipeline(
                     except Exception as exc:
                         warnings.append(f"Unsplash 图片下载失败（已跳过）：{exc}")
 
+    audit: Optional[AuditComparison] = None
+    if options.enable_audit:
+        audit = compare_articles(cleaned_article, polished_article)
+
     markdown_path = run_dir / "article_polished.md"
     report_path = run_dir / "report.json"
 
@@ -127,6 +134,7 @@ def run_pipeline(
         suggestions=suggestions,
         images=downloaded_images,
         output_dir=run_dir,
+        audit=audit,
     )
     markdown_path.write_text(markdown_content, encoding="utf-8")
 
@@ -144,6 +152,7 @@ def run_pipeline(
             images=downloaded_images,
             output_dir=run_dir,
             theme_name=options.wechat_theme,
+            audit=audit,
         )
         html_path.write_text(html_content, encoding="utf-8")
 
@@ -156,6 +165,7 @@ def run_pipeline(
             "wechat_html": str(html_path) if html_path else None,
             "legacy_txt": str(legacy_txt_path),
         },
+        "audit": asdict(audit) if audit else None,
         "metadata": asdict(metadata),
         "suggestions": [asdict(s) for s in suggestions],
         "images": [
@@ -178,6 +188,7 @@ def run_pipeline(
         report_path=report_path,
         polished_article=polished_article,
         html_path=html_path,
+        audit=audit,
         metadata=metadata,
         suggestions=suggestions,
         images=downloaded_images,
@@ -191,9 +202,21 @@ def _render_markdown(
     suggestions: List[ImageSuggestion],
     images: List[DownloadedImage],
     output_dir: Path,
+    audit: Optional[AuditComparison] = None,
 ) -> str:
-    """将润色正文、标题建议与配图清单整理为可直接排版使用的 Markdown。"""
+    """将润色正文、去 AI 味体检、标题建议与配图清单整理为可直接排版使用的 Markdown。"""
     lines: List[str] = []
+
+    if audit is not None:
+        lines.append("## 🩺 去 AI 味体检报告\n")
+        lines.append(f"- **AI 味指数变化**：`{audit.before.ai_score}` → `{audit.after.ai_score}`（评级：**{audit.after.grade}**）")
+        lines.append(f"- **体量与阅读时长**：约 `{audit.after.char_count}` 字 · 预计阅读 `{audit.after.estimated_read_minutes}` 分钟")
+        lines.append(f"- **综合结论**：{audit.summary_text}")
+        if audit.removed_cliches:
+            lines.append("- **已清除套话**：" + "、".join(f"`{w}`" for w in audit.removed_cliches))
+        if audit.remaining_cliches:
+            lines.append("- **残留套话提醒**：" + "、".join(f"`{w}`" for w in audit.remaining_cliches))
+        lines.append("\n---\n")
 
     if metadata.titles or metadata.summary:
         lines.append("## 🏷️ 推荐标题与摘要\n")

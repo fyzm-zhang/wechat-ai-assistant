@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from typing import Dict, List, Optional, Tuple
 
+from .ai_detector import AuditComparison
 from .images import DownloadedImage
 from .llm import ArticleMetadata, ImageSuggestion
 
@@ -176,8 +177,9 @@ def render_wechat_html_page(
     images: Optional[List[DownloadedImage]] = None,
     output_dir: Optional[Path] = None,
     theme_name: str = DEFAULT_THEME,
+    audit: Optional[AuditComparison] = None,
 ) -> str:
-    """生成完整的本地可预览 HTML 页面（含一键复制微信排版按钮、标题与摘要卡片）。"""
+    """生成完整的本地可预览 HTML 页面（含一键复制微信排版按钮、去 AI 味体检卡片、标题与摘要卡片）。"""
     theme = get_theme(theme_name)
     article_fragment = render_wechat_article_fragment(
         markdown_text=markdown_text,
@@ -190,6 +192,35 @@ def render_wechat_html_page(
     page_title = meta.titles[0] if meta.titles else "公众号排版预览"
 
     meta_panel_parts: List[str] = []
+    if audit is not None:
+        delta_text = (
+            f"下降 {audit.score_delta} 分"
+            if audit.score_delta > 0
+            else (f"上升 {-audit.score_delta} 分" if audit.score_delta < 0 else "无变化")
+        )
+        removed_tags = "".join(
+            f'<span class="audit-tag audit-tag-removed">已清除：{html.escape(w)}</span>'
+            for w in audit.removed_cliches[:8]
+        )
+        remaining_tags = "".join(
+            f'<span class="audit-tag audit-tag-remain">仍残留：{html.escape(w)}</span>'
+            for w in audit.remaining_cliches[:6]
+        )
+        tags_html = (
+            f'<div class="audit-tags">{removed_tags}{remaining_tags}</div>'
+            if (removed_tags or remaining_tags)
+            else ""
+        )
+        meta_panel_parts.append(
+            f'<div class="meta-block">'
+            f'<div class="meta-label">🩺 去 AI 味体检评分（0-100，越低越自然）'
+            f'<span class="audit-badge">{audit.before.ai_score} → {audit.after.ai_score}（{delta_text} · {html.escape(audit.after.grade)}）</span>'
+            f"</div>"
+            f'<p class="meta-summary">{html.escape(audit.summary_text)} '
+            f'字数约 {audit.after.char_count} 字，预计阅读 {audit.after.estimated_read_minutes} 分钟。</p>'
+            f"{tags_html}"
+            f"</div>"
+        )
     if meta.titles:
         title_items = "\n".join(
             f'<li class="meta-title-item"><span>{html.escape(title)}</span>'
@@ -357,6 +388,36 @@ def render_wechat_html_page(
     .mini-copy-btn:hover {{
       border-color: {theme.primary};
       color: {theme.primary_dark};
+    }}
+    .audit-badge {{
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: {theme.primary_dark};
+      background: {theme.accent_bg};
+      border: 1px solid {theme.border};
+    }}
+    .audit-tags {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }}
+    .audit-tag {{
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+    }}
+    .audit-tag-removed {{
+      background: #ecfdf5;
+      color: #047857;
+    }}
+    .audit-tag-remain {{
+      background: #fff7ed;
+      color: #c2410c;
     }}
     .phone-frame {{
       max-width: 760px;

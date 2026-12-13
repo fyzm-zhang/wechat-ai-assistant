@@ -8,6 +8,7 @@ import sys
 from typing import List, Optional
 
 from . import __version__
+from .ai_detector import audit_article
 from .config import AppConfig
 from .llm import STYLE_PROMPTS
 from .pipeline import PipelineOptions, run_pipeline
@@ -86,6 +87,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="跳过生成微信公众号一键排版 HTML 页面",
     )
     parser.add_argument(
+        "--no-audit",
+        action="store_true",
+        help="跳过润色前后的去 AI 味体检评分",
+    )
+    parser.add_argument(
+        "--audit-only",
+        action="store_true",
+        help="仅执行本地去 AI 味体检评分并输出诊断建议（无需 API Key，不生成文件）",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="本地演示模式：不调用外部 API，直接生成示例输出产物",
@@ -133,6 +144,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("❌ 文章内容不能为空。", file=sys.stderr)
         return 1
 
+    if args.audit_only:
+        metrics = audit_article(article_text)
+        print("🩺 去 AI 味体检报告（0-100，越低越自然）")
+        print(f"   - AI 味指数：{metrics.ai_score} 分（评级：{metrics.grade}）")
+        print(f"   - 有效字数：{metrics.char_count} 字（预计阅读 {metrics.estimated_read_minutes} 分钟）")
+        print(f"   - 长句占比：{round(metrics.long_sentence_ratio * 100)}%（超长段落：{metrics.long_paragraph_count} 个）")
+        if metrics.cliche_hits:
+            hits_str = "、".join(f"{k}×{v}" for k, v in list(metrics.cliche_hits.items())[:10])
+            print(f"   - 命中套话（共 {metrics.cliche_total} 处）：{hits_str}")
+        else:
+            print("   - 命中套话：0 处")
+        if metrics.suggestions:
+            print("   - 优化建议：")
+            for tip in metrics.suggestions:
+                print(f"     • {tip}")
+        return 0
+
     config = AppConfig.from_env(
         output_dir_override=args.output,
         model_override=args.model,
@@ -146,6 +174,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         enable_images=not args.no_images,
         enable_metadata=not args.no_metadata,
         enable_wechat_html=not args.no_html,
+        enable_audit=not args.no_audit,
         dry_run=args.dry_run,
     )
 
@@ -160,6 +189,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     for warning in result.warnings:
         print(f"⚠️  {warning}")
+
+    if result.audit is not None:
+        print(f"\n🩺 去 AI 味体检：{result.audit.summary_text}")
 
     print("\n✅ 处理完成！输出文件：")
     print(f"   - Markdown 成稿：{result.markdown_path}")
