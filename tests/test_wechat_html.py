@@ -77,6 +77,15 @@ print("hello <wechat>")
         self.assertNotIn("<script>alert(1)</script>", fragment)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", fragment)
 
+    def test_inline_link_preserves_query_params_and_underscores(self) -> None:
+        fragment = render_wechat_article_fragment(
+            "参考 [官方文档](https://example.com/a__b__c?x=1&y=2) 获取更多信息。",
+            theme_name="emerald",
+        )
+        self.assertIn('href="https://example.com/a__b__c?x=1&amp;y=2"', fragment)
+        self.assertNotIn("&amp;amp;", fragment)
+        self.assertNotIn("<strong", fragment)
+
     def test_parse_placement_target(self) -> None:
         self.assertEqual(_parse_placement_target("封面图"), ("top", 0))
         self.assertEqual(_parse_placement_target("第2段后"), ("paragraph", 2))

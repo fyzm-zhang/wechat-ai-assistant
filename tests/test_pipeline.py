@@ -84,6 +84,38 @@ class TestUnsplashAndPipeline(unittest.TestCase):
             self.assertTrue(downloaded[0].local_path.exists())
             self.assertEqual(downloaded[0].photographer, "Alice")
 
+    def test_unsplash_download_skips_failed_image_and_continues(self) -> None:
+        mock_session = MagicMock()
+        good_search = MagicMock()
+        good_search.json.return_value = {
+            "results": [
+                {
+                    "id": "photo-ok",
+                    "urls": {"regular": "https://images.example.com/ok.jpg"},
+                    "links": {"html": "https://unsplash.com/photos/ok"},
+                    "user": {
+                        "name": "Dana",
+                        "links": {"html": "https://unsplash.com/@dana"},
+                    },
+                }
+            ]
+        }
+        good_img = MagicMock()
+        good_img.content = b"ok-jpeg"
+        mock_session.get.side_effect = [RuntimeError("network timeout"), good_search, good_img]
+
+        client = UnsplashClient(access_key="test-key", session=mock_session)
+        with tempfile.TemporaryDirectory() as tmp:
+            downloaded = client.download_for_suggestions(
+                [
+                    ImageSuggestion("broken query", "失败配图", "封面图"),
+                    ImageSuggestion("sunny desk", "成功配图", "第2段后"),
+                ],
+                save_dir=Path(tmp) / "images",
+            )
+            self.assertEqual(len(downloaded), 1)
+            self.assertEqual(downloaded[0].photographer, "Dana")
+
     def test_run_pipeline_end_to_end_with_mocks(self) -> None:
         mock_llm = MagicMock(spec=LLMService)
         mock_llm.humanize_article.return_value = "润色后的温暖口语正文。"

@@ -68,7 +68,14 @@ class UnsplashClient:
         used_photo_ids = set()
 
         for idx, item in enumerate(suggestions, start=1):
-            photo = self._search_photo(item.query_en, orientation=orientation, exclude_ids=used_photo_ids)
+            try:
+                photo = self._search_photo(
+                    item.query_en,
+                    orientation=orientation,
+                    exclude_ids=used_photo_ids,
+                )
+            except Exception:
+                continue
             if photo is None:
                 continue
 
@@ -80,8 +87,11 @@ class UnsplashClient:
             if not img_url:
                 continue
 
-            img_resp = self.session.get(img_url, timeout=self.timeout)
-            img_resp.raise_for_status()
+            try:
+                img_resp = self.session.get(img_url, timeout=self.timeout)
+                img_resp.raise_for_status()
+            except Exception:
+                continue
 
             filename = f"{idx:02d}_{sanitize_filename(item.query_en)}.jpg"
             local_path = save_dir / filename

@@ -653,6 +653,7 @@ def _split_table_row(row: str) -> List[str]:
 def _render_inline(text: str, theme: WeChatTheme) -> str:
     """渲染行内 Markdown 语法为内联样式 HTML。"""
     code_placeholders: List[str] = []
+    link_placeholders: List[str] = []
 
     def _stash_code(match: re.Match[str]) -> str:
         code_content = html.escape(match.group(1))
@@ -665,23 +666,24 @@ def _render_inline(text: str, theme: WeChatTheme) -> str:
         code_placeholders.append(styled)
         return token
 
-    # 1. 先提取行内代码并保护
-    escaped = re.sub(r"`([^`]+)`", _stash_code, text)
-    # 2. 对其余普通文本做 HTML 转义
-    escaped = html.escape(escaped, quote=False)
-
-    # 3. 链接 [label](url)
-    def _render_link(match: re.Match[str]) -> str:
-        label = match.group(1)
+    def _stash_link(match: re.Match[str]) -> str:
+        label = html.escape(match.group(1), quote=False)
         url = html.escape(match.group(2).strip(), quote=True)
-        return (
+        styled = (
             f'<a href="{url}" style="color: {theme.primary_dark}; '
             f'text-decoration: none; border-bottom: 1px solid {theme.primary};">{label}</a>'
         )
+        token = f"@@INLINELINK{len(link_placeholders)}@@"
+        link_placeholders.append(styled)
+        return token
 
-    escaped = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", _render_link, escaped)
+    # 1. 先提取行内代码与链接并保护，避免 URL 被双重转义或被粗体/斜体正则误伤
+    escaped = re.sub(r"`([^`]+)`", _stash_code, text)
+    escaped = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", _stash_link, escaped)
+    # 2. 对其余普通文本做 HTML 转义
+    escaped = html.escape(escaped, quote=False)
 
-    # 4. 粗体 **text** 或 __text__
+    # 3. 粗体 **text** 或 __text__
     escaped = re.sub(
         r"\*\*(.+?)\*\*",
         rf'<strong style="font-weight: 700; color: {theme.text};">\1</strong>',
@@ -693,21 +695,23 @@ def _render_inline(text: str, theme: WeChatTheme) -> str:
         escaped,
     )
 
-    # 5. 删除线 ~~text~~
+    # 4. 删除线 ~~text~~
     escaped = re.sub(
         r"~~(.+?)~~",
         rf'<del style="color: {theme.muted}; text-decoration: line-through;">\1</del>',
         escaped,
     )
 
-    # 6. 斜体 *text*
+    # 5. 斜体 *text*
     escaped = re.sub(
         r"(?<!\*)\*([^*]+)\*(?!\*)",
         r'<em style="font-style: italic;">\1</em>',
         escaped,
     )
 
-    # 7. 还原行内代码
+    # 6. 还原行内链接与行内代码
+    for idx, link_html in enumerate(link_placeholders):
+        escaped = escaped.replace(f"@@INLINELINK{idx}@@", link_html)
     for idx, code_html in enumerate(code_placeholders):
         escaped = escaped.replace(f"@@INLINECODE{idx}@@", code_html)
 
