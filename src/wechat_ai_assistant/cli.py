@@ -97,6 +97,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="仅执行本地去 AI 味体检评分并输出诊断建议（无需 API Key，不生成文件）",
     )
     parser.add_argument(
+        "--web",
+        action="store_true",
+        help="启动本地 Web 可视化工作台（浏览器粘贴体检、润色与一键复制公众号排版）",
+    )
+    parser.add_argument(
+        "--host",
+        type=str,
+        default="127.0.0.1",
+        help="Web 工作台监听地址，默认 127.0.0.1",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Web 工作台监听端口，默认 8765",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="启动 Web 工作台时不自动打开浏览器",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="本地演示模式：不调用外部 API，直接生成示例输出产物",
@@ -129,6 +151,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     """CLI 主函数。"""
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.web:
+        from .web import serve_web
+
+        config = AppConfig.from_env(
+            output_dir_override=args.output,
+            model_override=args.model,
+        )
+        serve_web(
+            host=args.host,
+            port=args.port,
+            config=config,
+            open_browser=not args.no_browser,
+        )
+        return 0
 
     if args.input is not None:
         if not args.input.exists():

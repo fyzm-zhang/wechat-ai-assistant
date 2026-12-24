@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wechat-ai-assistant"
-version = "0.4.0"
+version = "0.5.0"
 description = "公众号文章实时配图与去 AI 味润色助手（支持 OpenAI 兼容模型与 Unsplash 高清配图）"
 readme = "README.md"
 license = { file = "LICENSE" }

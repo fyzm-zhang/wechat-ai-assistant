@@ -2,6 +2,7 @@
 
 > 解决 AI 写作“塑料味重”、AI 配图“一眼假”两大痛点：一键完成 **去 AI 味风格润色 + 备选标题/摘要生成 + Unsplash 高清实拍配图与摄影师署名整理**。
 
+![CI](https://github.com/fyzm-zhang/wechat-ai-assistant/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.9%2B-blue?style=flat-square)
 ![OpenAI Compatible](https://img.shields.io/badge/LLM-OpenAI%20%2F%20DeepSeek%20%2F%20Qwen%20%2F%20Ollama-purple?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
@@ -11,6 +12,7 @@
 ## ✨ 核心特性
 
 - **✍️ 4 种公众号润色风格**：内置 `warm`（温暖口语）、`sharp`（犀利观点）、`story`（故事叙述）、`tech`（科技解读），主动去除常见 AI 模板套话，适配微信手机端短段落阅读节奏。
+- **🌐 轻量本地 Web 工作台（v0.5 新增）**：纯 Python 标准库内置，零额外重依赖；运行 `python main.py --web` 即可在浏览器中粘贴文章、免费去 AI 味体检、切换风格与排版主题，并一键复制富文本进微信公众号后台。
 - **🩺 去 AI 味体检评分与改写对比（v0.4 新增）**：内置纯本地规则诊断引擎，自动扫描高频 AI 套话、长句/超长段落占比与模板结构，输出 **0–100 AI 味指数**、润色前后降分对比、已清除/残留套话标签与预估阅读时长；并支持 `--audit-only` 免费本地体检（无需 API Key）。
 - **🎨 微信公众号一键排版 HTML 导出（v0.3 新增）**：内置 4 套精排主题——`emerald`（极简青）、`business`（商务蓝）、`warm`（温暖橙）、`tech`（科技深灰），自动生成带内联样式的 `article_wechat.html`，按建议位置智能嵌入高清配图与摄影师署名，浏览器打开后点「一键复制公众号排版」即可直接粘贴进微信后台。
 - **🏷️ 标题与摘要助手**：自动生成 3 个不同切入角度的备选标题（悬念 / 痛点 / 干货）与 50 字以内公众号摘要。
@@ -36,12 +38,14 @@ wechat-ai-assistant/
 │   ├── ai_detector.py             # 去 AI 味体检评分与润色前后对比引擎
 │   ├── images.py                  # Unsplash 搜索下载与署名整理
 │   ├── wechat_html.py             # 微信公众号多主题内联样式 HTML 排版渲染
+│   ├── web.py                     # 轻量本地 Web 可视化工作台（零额外依赖）
 │   ├── pipeline.py                # 端到端编排与 Markdown/HTML/JSON 产物导出
 │   └── cli.py                     # 命令行参数解析与多行交互输入
 └── tests/
     ├── test_pipeline.py           # 流水线与图库单元测试
     ├── test_wechat_html.py        # 微信排版渲染与插图单元测试
-    └── test_ai_detector.py        # 去 AI 味体检评分与对比单元测试
+    ├── test_ai_detector.py        # 去 AI 味体检评分与对比单元测试
+    └── test_web.py                # 本地 Web 工作台 HTTP 接口单元测试
 ```
 
 ---
@@ -81,6 +85,9 @@ cp .env.example .env
 ### 3. 运行示例
 
 ```bash
+# 0）启动本地 Web 可视化工作台（默认 http://127.0.0.1:8765，支持免费体检与一键复制微信排版）
+python main.py --web
+
 # 1）无 API Key 先免费做一次本地去 AI 味体检评分
 python main.py -i examples/sample_article.md --audit-only
 
