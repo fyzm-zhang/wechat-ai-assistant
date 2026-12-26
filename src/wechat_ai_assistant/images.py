@@ -63,7 +63,12 @@ class UnsplashClient:
             )
         self.access_key = access_key
         self.timeout = timeout
-        self.session = _create_requests_session(session)
+        self._session = session
+
+    def _get_session(self) -> Any:
+        if self._session is None:
+            self._session = _create_requests_session(None)
+        return self._session
 
     def download_one(
         self,
@@ -92,7 +97,7 @@ class UnsplashClient:
             return None
 
         try:
-            img_resp = self.session.get(img_url, timeout=self.timeout)
+            img_resp = self._get_session().get(img_url, timeout=self.timeout)
             img_resp.raise_for_status()
         except Exception:
             return None
@@ -154,7 +159,7 @@ class UnsplashClient:
             "per_page": 5,
             "orientation": orientation,
         }
-        resp = self.session.get(
+        resp = self._get_session().get(
             UNSPLASH_SEARCH_URL,
             headers=headers,
             params=params,
@@ -186,7 +191,12 @@ class PexelsClient:
             )
         self.api_key = api_key
         self.timeout = timeout
-        self.session = _create_requests_session(session)
+        self._session = session
+
+    def _get_session(self) -> Any:
+        if self._session is None:
+            self._session = _create_requests_session(None)
+        return self._session
 
     def download_one(
         self,
@@ -215,7 +225,7 @@ class PexelsClient:
             return None
 
         try:
-            img_resp = self.session.get(img_url, timeout=self.timeout)
+            img_resp = self._get_session().get(img_url, timeout=self.timeout)
             img_resp.raise_for_status()
         except Exception:
             return None
@@ -277,7 +287,7 @@ class PexelsClient:
             "per_page": 5,
             "orientation": pexels_orientation,
         }
-        resp = self.session.get(
+        resp = self._get_session().get(
             PEXELS_SEARCH_URL,
             headers=headers,
             params=params,
