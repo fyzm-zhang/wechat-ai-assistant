@@ -44,6 +44,7 @@ class AppConfig:
     openai_base_url: Optional[str]
     openai_model: str = "gpt-4o-mini"
     unsplash_access_key: Optional[str] = None
+    pexels_api_key: Optional[str] = None
     output_dir: Path = Path("./output")
     request_timeout: int = 60
 
@@ -61,6 +62,7 @@ class AppConfig:
         base_url = _clean_env(os.getenv("OPENAI_BASE_URL"))
         model = model_override or _clean_env(os.getenv("OPENAI_MODEL")) or "gpt-4o-mini"
         unsplash_key = _clean_env(os.getenv("UNSPLASH_ACCESS_KEY"))
+        pexels_key = _clean_env(os.getenv("PEXELS_API_KEY"))
 
         raw_output_dir = _clean_env(os.getenv("OUTPUT_DIR")) or "./output"
         output_dir = output_dir_override if output_dir_override is not None else Path(raw_output_dir)
@@ -80,6 +82,7 @@ class AppConfig:
             openai_base_url=base_url,
             openai_model=model,
             unsplash_access_key=unsplash_key,
+            pexels_api_key=pexels_key,
             output_dir=output_dir,
             request_timeout=timeout,
         )

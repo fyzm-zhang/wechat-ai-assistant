@@ -662,7 +662,9 @@ def create_server(
                     "model": base_config.openai_model,
                     "has_openai_key": bool(base_config.openai_api_key),
                     "has_unsplash_key": bool(base_config.unsplash_access_key),
+                    "has_pexels_key": bool(base_config.pexels_api_key),
                     "styles": sorted(STYLE_PROMPTS.keys()),
+                    "image_providers": ["auto", "unsplash", "pexels"],
                     "themes": [
                         {"key": t.key, "name": t.name, "description": t.description}
                         for t in WECHAT_THEMES.values()
@@ -764,10 +766,15 @@ def create_server(
                 if orientation not in ("landscape", "portrait", "squarish"):
                     orientation = "landscape"
 
+                image_provider = str(body.get("image_provider") or "auto")
+                if image_provider not in ("auto", "unsplash", "pexels"):
+                    image_provider = "auto"
+
                 options = PipelineOptions(
                     style=style,
                     image_count=image_count,
                     orientation=orientation,
+                    image_provider=image_provider,
                     wechat_theme=theme,
                     enable_polish=bool(body.get("enable_polish", True)),
                     enable_images=bool(body.get("enable_images", True)),

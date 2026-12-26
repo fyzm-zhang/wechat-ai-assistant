@@ -16,7 +16,8 @@
 - **🩺 去 AI 味体检评分与改写对比（v0.4 新增）**：内置纯本地规则诊断引擎，自动扫描高频 AI 套话、长句/超长段落占比与模板结构，输出 **0–100 AI 味指数**、润色前后降分对比、已清除/残留套话标签与预估阅读时长；并支持 `--audit-only` 免费本地体检（无需 API Key）。
 - **🎨 微信公众号一键排版 HTML 导出（v0.3 新增）**：内置 4 套精排主题——`emerald`（极简青）、`business`（商务蓝）、`warm`（温暖橙）、`tech`（科技深灰），自动生成带内联样式的 `article_wechat.html`，按建议位置智能嵌入高清配图与摄影师署名，浏览器打开后点「一键复制公众号排版」即可直接粘贴进微信后台。
 - **🏷️ 标题与摘要助手**：自动生成 3 个不同切入角度的备选标题（悬念 / 痛点 / 干货）与 50 字以内公众号摘要。
-- **📸 Unsplash 真实摄影配图**：由模型提取具有画面感的英文摄影场景词，自动下载高清横图、去重、并按 Unsplash 协议整理摄影师署名与建议插入位置。
+- **📸 多图源实拍配图 + 自动兜底（v0.6 增强）**：同时支持 **Unsplash** 与 **Pexels** 免费高清摄影图库，支持 `--image-provider auto/unsplash/pexels`；主图源未配置、无结果或网络失败时自动切换备用图源，自动去重并按协议整理摄影师署名。
+- **🗂️ 批量目录处理（v0.6 新增）**：`-i` 直接传入文件夹路径即可批量处理整目录的 `.md` / `.txt` 文章，自动按文章名分子目录输出并生成全局汇总 `batch_report.json`；搭配 `--audit-only` 可一键批量体检。
 - **🔌 兼容主流国内外大模型**：不绑定单一模型，配置 `OPENAI_BASE_URL` 即可无缝切换 **OpenAI / DeepSeek / 通义千问 / Kimi / 智谱 GLM / 本地 Ollama**。
 - **📦 开箱即用的排版产物**：自动输出一键复制排版页 `article_wechat.html`、结构化 `article_polished.md`、`report.json` 与高清图文件夹（并兼容旧版 `润色后文章.txt`）。
 
@@ -106,7 +107,10 @@ python main.py -i examples/sample_article.md -s tech -t tech
 # 6）仅润色正文，跳过配图（如需跳过 HTML 排版或体检可加 --no-html / --no-audit）
 python main.py -i examples/sample_article.md --no-images
 
-# 7）交互式多行粘贴文章（输入 END 或 Ctrl+D 结束）
+# 7）批量处理整个草稿目录（或加 --audit-only 批量免费体检）
+python main.py -i ./drafts -o ./output_batch --image-provider auto
+
+# 8）交互式多行粘贴文章（输入 END 或 Ctrl+D 结束）
 python main.py
 ```
 

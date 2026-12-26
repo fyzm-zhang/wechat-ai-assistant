@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 import json
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from .ai_detector import AuditComparison, compare_articles
 from .config import AppConfig
-from .images import DownloadedImage, UnsplashClient
+from .images import DownloadedImage, create_image_client
 from .llm import ArticleMetadata, ImageSuggestion, LLMService
 from .wechat_html import DEFAULT_THEME, render_wechat_html_page
 
@@ -22,6 +22,7 @@ class PipelineOptions:
     style: str = "warm"
     image_count: int = 3
     orientation: str = "landscape"
+    image_provider: str = "auto"
     wechat_theme: str = DEFAULT_THEME
     enable_polish: bool = True
     enable_images: bool = True
@@ -52,7 +53,7 @@ def run_pipeline(
     config: AppConfig,
     options: PipelineOptions,
     llm_service: Optional[LLMService] = None,
-    unsplash_client: Optional[UnsplashClient] = None,
+    unsplash_client: Optional[Any] = None,
 ) -> PipelineResult:
     """执行完整处理流程：润色文章 -> 生成标题摘要 -> 提取关键词并下载配图 -> 导出 Markdown 与报告。"""
     cleaned_article = article_text.strip()
@@ -103,23 +104,22 @@ def run_pipeline(
                 warnings.append(f"配图关键词提取失败（已跳过）：{exc}")
 
             if suggestions:
-                if unsplash_client is None and not config.unsplash_access_key:
+                client = unsplash_client or create_image_client(
+                    config, provider=options.image_provider
+                )
+                if client is None:
                     warnings.append(
-                        "未配置 UNSPLASH_ACCESS_KEY，已保留配图关键词建议但跳过图片下载。"
+                        f"未配置可用的配图密钥（当前图源：{options.image_provider}，请在 .env 配置 UNSPLASH_ACCESS_KEY 或 PEXELS_API_KEY），已保留配图关键词建议但跳过下载。"
                     )
                 else:
                     try:
-                        client = unsplash_client or UnsplashClient(
-                            access_key=config.unsplash_access_key or "",
-                            timeout=config.request_timeout,
-                        )
                         downloaded_images = client.download_for_suggestions(
                             suggestions,
                             save_dir=images_dir,
                             orientation=options.orientation,
                         )
                     except Exception as exc:
-                        warnings.append(f"Unsplash 图片下载失败（已跳过）：{exc}")
+                        warnings.append(f"配图下载失败（已跳过）：{exc}")
 
     audit: Optional[AuditComparison] = None
     if options.enable_audit:
@@ -245,8 +245,9 @@ def _render_markdown(
                 if img.photographer_url
                 else img.photographer
             )
+            provider_label = "Pexels" if img.provider == "pexels" else "Unsplash"
             lines.append(f"- 检索词：`{img.query_en}`")
-            lines.append(f"- 摄影师：{credit} · [Unsplash 原图]({img.source_url})\n")
+            lines.append(f"- 摄影师：{credit} · [{provider_label} 原图]({img.source_url})\n")
     elif suggestions:
         lines.append("## 💡 配图检索建议\n")
         for idx, item in enumerate(suggestions, start=1):
@@ -255,3 +256,135 @@ def _render_markdown(
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"
+
+
+SUPPORTED_BATCH_SUFFIXES = (".md", ".txt")
+
+
+@dataclass
+class BatchItemResult:
+    """批量目录处理中的单篇文章结果。"""
+
+    source_file: Path
+    output_dir: Path
+    success: bool
+    result: Optional[PipelineResult] = None
+    error: str = ""
+
+
+@dataclass
+class BatchPipelineResult:
+    """批量目录处理汇总结果。"""
+
+    input_dir: Path
+    output_dir: Path
+    report_path: Path
+    items: List[BatchItemResult] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return len(self.items)
+
+    @property
+    def succeeded(self) -> int:
+        return sum(1 for item in self.items if item.success)
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for item in self.items if not item.success)
+
+
+def collect_article_files(input_dir: Path) -> List[Path]:
+    """收集目录下所有支持的文章文件（.md / .txt，按文件名排序）。"""
+    return sorted(
+        p
+        for p in input_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_BATCH_SUFFIXES
+    )
+
+
+def run_batch_pipeline(
+    input_dir: Path,
+    config: AppConfig,
+    options: PipelineOptions,
+    llm_service: Optional[LLMService] = None,
+    unsplash_client: Optional[Any] = None,
+) -> BatchPipelineResult:
+    """批量处理目录中的多篇文章，为每篇生成独立输出目录与全局汇总 batch_report.json。"""
+    files = collect_article_files(input_dir)
+    if not files:
+        raise ValueError(f"目录 {input_dir} 中未找到 .md 或 .txt 文章文件。")
+
+    config.output_dir.mkdir(parents=True, exist_ok=True)
+    items: List[BatchItemResult] = []
+    used_stems: dict[str, int] = {}
+
+    for src_file in files:
+        base_stem = src_file.stem or "article"
+        count = used_stems.get(base_stem, 0)
+        used_stems[base_stem] = count + 1
+        sub_name = base_stem if count == 0 else f"{base_stem}_{count + 1}"
+        item_out_dir = config.output_dir / sub_name
+        item_config = replace(config, output_dir=item_out_dir)
+
+        try:
+            text = src_file.read_text(encoding="utf-8")
+            res = run_pipeline(
+                article_text=text,
+                config=item_config,
+                options=options,
+                llm_service=llm_service,
+                unsplash_client=unsplash_client,
+            )
+            items.append(
+                BatchItemResult(
+                    source_file=src_file,
+                    output_dir=item_out_dir,
+                    success=True,
+                    result=res,
+                )
+            )
+        except Exception as exc:
+            items.append(
+                BatchItemResult(
+                    source_file=src_file,
+                    output_dir=item_out_dir,
+                    success=False,
+                    error=str(exc),
+                )
+            )
+
+    batch_report_path = config.output_dir / "batch_report.json"
+    batch_payload = {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "input_dir": str(input_dir),
+        "output_dir": str(config.output_dir),
+        "total": len(items),
+        "succeeded": sum(1 for i in items if i.success),
+        "failed": sum(1 for i in items if not i.success),
+        "items": [
+            {
+                "source_file": str(i.source_file),
+                "output_dir": str(i.output_dir),
+                "success": i.success,
+                "error": i.error or None,
+                "markdown": str(i.result.markdown_path) if i.result else None,
+                "wechat_html": str(i.result.html_path) if (i.result and i.result.html_path) else None,
+                "audit_summary": (
+                    i.result.audit.summary_text if (i.result and i.result.audit) else None
+                ),
+            }
+            for i in items
+        ],
+    }
+    batch_report_path.write_text(
+        json.dumps(batch_payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    return BatchPipelineResult(
+        input_dir=input_dir,
+        output_dir=config.output_dir,
+        report_path=batch_report_path,
+        items=items,
+    )

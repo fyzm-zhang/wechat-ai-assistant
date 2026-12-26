@@ -10,8 +10,14 @@ from typing import List, Optional
 from . import __version__
 from .ai_detector import audit_article
 from .config import AppConfig
+from .images import IMAGE_PROVIDERS
 from .llm import STYLE_PROMPTS
-from .pipeline import PipelineOptions, run_pipeline
+from .pipeline import (
+    PipelineOptions,
+    collect_article_files,
+    run_batch_pipeline,
+    run_pipeline,
+)
 from .wechat_html import DEFAULT_THEME, WECHAT_THEMES
 
 
@@ -25,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-i",
         "--input",
         type=Path,
-        help="输入文章文件路径（支持 .md / .txt）；不填则进入交互式多行粘贴模式",
+        help="输入文章文件（.md / .txt）或文章目录（传入目录将自动批量处理）；不填则进入交互式多行粘贴模式",
     )
     parser.add_argument(
         "-o",
@@ -51,7 +57,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--orientation",
         choices=["landscape", "portrait", "squarish"],
         default="landscape",
-        help="Unsplash 图片构图方向，默认 landscape（横图，适合公众号）",
+        help="配图构图方向，默认 landscape（横图，适合公众号）",
+    )
+    parser.add_argument(
+        "--image-provider",
+        choices=list(IMAGE_PROVIDERS),
+        default="auto",
+        help="配图图源：auto(Unsplash 优先，自动兜底 Pexels) / unsplash / pexels，默认 auto",
     )
     parser.add_argument(
         "-t",
@@ -169,8 +181,63 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.input is not None:
         if not args.input.exists():
-            print(f"❌ 找不到输入文件：{args.input}", file=sys.stderr)
+            print(f"❌ 找不到输入路径：{args.input}", file=sys.stderr)
             return 1
+        if args.input.is_dir():
+            if args.audit_only:
+                files = collect_article_files(args.input)
+                if not files:
+                    print(f"❌ 目录 {args.input} 中未找到 .md 或 .txt 文章文件。", file=sys.stderr)
+                    return 1
+                print(f"🩺 批量去 AI 味体检报告（共 {len(files)} 篇，0-100 越低越自然）：")
+                for src_file in files:
+                    metrics = audit_article(src_file.read_text(encoding="utf-8"))
+                    print(
+                        f"   - {src_file.name}：{metrics.ai_score} 分（{metrics.grade}，{metrics.char_count} 字，套话 {metrics.cliche_total} 处）"
+                    )
+                return 0
+
+            config = AppConfig.from_env(
+                output_dir_override=args.output,
+                model_override=args.model,
+            )
+            options = PipelineOptions(
+                style=args.style,
+                image_count=args.images,
+                orientation=args.orientation,
+                image_provider=args.image_provider,
+                wechat_theme=args.theme,
+                enable_polish=not args.no_polish,
+                enable_images=not args.no_images,
+                enable_metadata=not args.no_metadata,
+                enable_wechat_html=not args.no_html,
+                enable_audit=not args.no_audit,
+                dry_run=args.dry_run,
+            )
+            print(
+                f"🚀 开始批量处理目录 {args.input}（模型：{config.openai_model}，风格：{options.style}，排版主题：{options.wechat_theme}）..."
+            )
+            try:
+                batch = run_batch_pipeline(
+                    input_dir=args.input,
+                    config=config,
+                    options=options,
+                )
+            except Exception as exc:
+                print(f"❌ 批量处理失败：{exc}", file=sys.stderr)
+                return 1
+
+            print(
+                f"\n✅ 批量处理完成！总计 {batch.total} 篇，成功 {batch.succeeded} 篇，失败 {batch.failed} 篇。"
+            )
+            for item in batch.items:
+                if item.success:
+                    print(f"   - ✅ {item.source_file.name} -> {item.output_dir}")
+                else:
+                    print(f"   - ❌ {item.source_file.name}：{item.error}")
+            print(f"   - 汇总报告：{batch.report_path}")
+            return 0 if batch.failed == 0 else 1
+
         article_text = args.input.read_text(encoding="utf-8")
     elif not sys.stdin.isatty():
         article_text = sys.stdin.read()
@@ -206,6 +273,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         style=args.style,
         image_count=args.images,
         orientation=args.orientation,
+        image_provider=args.image_provider,
         wechat_theme=args.theme,
         enable_polish=not args.no_polish,
         enable_images=not args.no_images,

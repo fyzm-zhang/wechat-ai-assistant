@@ -890,6 +890,7 @@ def _build_image_figure(
     src = src_path.as_posix()
 
     caption = img.caption_zh or img.query_en
+    provider_label = "Pexels" if img.provider == "pexels" else "Unsplash"
     credit_html = ""
     if img.photographer:
         safe_name = html.escape(img.photographer)
@@ -897,10 +898,10 @@ def _build_image_figure(
             safe_url = html.escape(img.photographer_url, quote=True)
             credit_html = (
                 f'图源 <a href="{safe_url}" style="color: {theme.muted}; '
-                f'text-decoration: underline;">{safe_name}</a> / Unsplash'
+                f'text-decoration: underline;">{safe_name}</a> / {provider_label}'
             )
         else:
-            credit_html = f"图源 {safe_name} / Unsplash"
+            credit_html = f"图源 {safe_name} / {provider_label}"
 
     return _render_figure(src=src, caption=caption, credit_html=credit_html, theme=theme)
 
